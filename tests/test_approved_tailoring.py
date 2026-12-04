@@ -1,4 +1,5 @@
 from pathlib import Path
+from dataclasses import replace
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -99,7 +100,8 @@ class ApprovedTailoringTests(unittest.TestCase):
             with self.subTest(keep_finbot=keep_finbot):
                 candidate = drop_lowest_priority(selection, library=self.library, plan=make_plan(keep_finbot))
                 self.assertEqual(candidate.roles[1].bullet_ids, ba_ids)
-                self.assertNotIn("PC-01", candidate.priority_order)
+                self.assertNotIn("ADS-M2-01", candidate.priority_order)
+                self.assertEqual(candidate.roles[2].bullet_ids, ("PM-01", "PC-01"))
                 self.assertEqual(len(candidate.priority_order), len(selection.priority_order) - 1)
 
     def test_removing_finbot_can_allow_more_than_eight_ds_bullets(self):
@@ -107,9 +109,33 @@ class ApprovedTailoringTests(unittest.TestCase):
 
     def test_overflow_removes_lowest_priority_without_changing_summary_or_text(self):
         candidate = drop_lowest_priority(self.selection, library=self.library, plan=self.plan)
-        self.assertEqual(candidate.priority_order, self.selection.priority_order[:-1])
+        self.assertEqual(candidate.priority_order, tuple(key for key in self.selection.priority_order if key != "ADS-M2-01"))
         self.assertEqual(candidate.summary, self.selection.summary)
         self.validate(candidate)
+
+    def test_petsmart_requires_both_subroles_with_or_without_finbot(self):
+        extra = replace(self.library.by_id()["PM-01"], bullet_id="PM-02", project="Additional manager evidence")
+        self.library = replace(self.library, bullets=(*self.library.bullets, extra))
+        for keep in (True, False):
+            for ids in ((), ("PM-01",), ("PC-01",), ("PM-01", "PM-02")):
+                roles = (*self.selection.roles[:2], self.selection.roles[2].model_copy(update={"bullet_ids": ids}))
+                selection = self.selection.model_copy(update={
+                    "roles": roles, "priority_order": tuple(key for role in roles for key in role.bullet_ids),
+                })
+                with self.subTest(keep=keep, ids=ids), self.assertRaisesRegex(ResumeTailoringError, "both roles"):
+                    validate_selection(selection, library=self.library, plan=make_plan(keep))
+
+    def test_page_fitting_can_remove_extra_petsmart_bullet_but_preserves_both_roles(self):
+        extra = replace(self.library.by_id()["PM-01"], bullet_id="PM-02", project="Additional manager evidence")
+        library = replace(self.library, bullets=(*self.library.bullets, extra))
+        role = self.selection.roles[2].model_copy(update={"bullet_ids": ("PM-01", "PC-01", "PM-02")})
+        selection = self.selection.model_copy(update={
+            "roles": (*self.selection.roles[:2], role),
+            "priority_order": (*self.selection.priority_order, "PM-02"),
+        })
+        candidate = drop_lowest_priority(selection, library=library, plan=self.plan)
+        self.assertEqual(candidate.roles[2].bullet_ids, ("PM-01", "PC-01"))
+        self.assertEqual(candidate.roles[0], selection.roles[0])
 
     def test_adds_reserve_with_project_exception_and_exact_text(self):
         reserve = ReserveBullet(bullet_id="ADS-M0-02", rationale="Adds threshold calibration detail.",

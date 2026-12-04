@@ -78,9 +78,14 @@ def render_and_fit(*, selection: Selection, library: BulletLibrary, plan: Locked
         try:
             selection = drop_lowest_priority(selection, library=library, plan=plan)
         except RuntimeError as exc:
-            raise PdfLayoutError("Cannot fit two pages while preserving fixed content and role balance.") from exc
+            raise PdfLayoutError(
+                "Cannot fit two pages while preserving fixed content and role balance "
+                "(two BA/BIE bullets and at least one bullet from each PetSmart role)."
+            ) from exc
         removed = set(previous.priority_order) - set(selection.priority_order)
-        changes.append(f"Removed {', '.join(sorted(removed))} to fit the two-page limit.")
+        removal_message = f"Removed {', '.join(sorted(removed))} to fit the two-page limit."
+        changes.append(removal_message)
+        LOGGER.info(removal_message)
         if sum(count_words(library.by_id()[key].text) for key in selection.priority_order) >= sum(
             count_words(library.by_id()[key].text) for key in previous.priority_order
         ):
@@ -225,6 +230,8 @@ def run_approved_workflow(*, args, config: AppConfig) -> int:
     if library_path is None:
         raise ValueError("Configure bullet_library_dir or supply --bullet-library.")
     template = load_resume_template(args.resume or config.resume_template_path)
+    template_source = "--template/--resume override" if args.resume else "config.json"
+    template_description = f"Template: {template.path} (from {template_source})"
     library = load_bullet_library(library_path)
     job_description_source = Path(args.jd or config.job_description_path).expanduser().read_text(encoding="utf-8")
     job_description = job_description_source.strip()
@@ -276,7 +283,7 @@ def run_approved_workflow(*, args, config: AppConfig) -> int:
 
     def save_diagnostics() -> None:
         lines = [format_tailoring_summary(plan, selected), "", f"Status: {status}",
-                 f"Model: {args.model}", f"Run archive: {archive}", f"DOCX: {docx}", f"PDF: {pdf}",
+                 f"Model: {args.model}", template_description, f"Run archive: {archive}", f"DOCX: {docx}", f"PDF: {pdf}",
                  f"Job description: {job_description_output}"]
         lines.append("\nApproved bullet provenance:")
         by_id = library.by_id()

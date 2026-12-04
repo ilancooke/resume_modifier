@@ -114,6 +114,22 @@ class ApprovedWorkflowTests(unittest.TestCase):
         self.assertEqual(self.docx.read_bytes(), (self.archive() / "candidate.docx").read_bytes())
         self.assertEqual(self.job_description_output.read_bytes(), self.job.read_bytes())
         self.assertIn(f"Job description: {self.job_description_output}", output)
+        self.assertNotIn("Template:", output)
+        self.assertIn(f"Template: {self.template.path} (from config.json)", self.diagnostics())
+
+    def test_explicit_template_override_is_loaded_without_reporting_path_in_terminal(self):
+        override = self.root / "data_scientist.docx"
+        override.write_bytes(self.template.path.read_bytes())
+        self.args.resume = str(override)
+        self.args.dry_run = True
+        self.services()
+        with self.assertLogs("approved_workflow", level="INFO") as logs:
+            result, output = self.run_workflow()
+        self.assertEqual(result, 0)
+        self.assertNotIn(str(override.resolve()), output)
+        self.assertNotIn(str(override.resolve()), "\n".join(logs.output))
+        self.assertEqual(self.decide.call_args.kwargs["template"].path, override.resolve())
+        self.assertEqual(self.plan.role_family, "hybrid")
 
     def test_saves_overridden_job_description_without_trimming(self):
         override = self.root / "override.txt"
@@ -192,8 +208,9 @@ class ApprovedWorkflowTests(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertEqual(self.exports.call_count, 2)
         outcome = json.loads((self.archive() / "outcome.json").read_text())
-        self.assertNotIn("PC-01", outcome["final_selection"]["priority_order"])
-        self.assertIn("Removed PC-01", self.diagnostics())
+        self.assertNotIn("ADS-M2-01", outcome["final_selection"]["priority_order"])
+        self.assertIn("Removed ADS-M2-01", self.diagnostics())
+        self.assertEqual(outcome["final_selection"]["roles"][2]["bullet_ids"], ["PM-01", "PC-01"])
         self.assertIn("Evaluated AI extraction", self.pdf.read_text())
 
     def test_fills_extra_space_from_reviewed_reserves_without_extra_model_calls(self):
@@ -210,6 +227,21 @@ class ApprovedWorkflowTests(unittest.TestCase):
         self.assertEqual(self.exports.call_count, 2)
         self.assertIn("Added reserve batch within two pages: ADS-M3-01, ADS-M4-01", self.diagnostics())
         self.assertIn("SELECTED PROJECTS", self.pdf.read_text())
+
+    def test_repeated_initial_and_feedback_overflow_preserves_both_petsmart_roles(self):
+        overflow = SimpleNamespace(has_overflow=True, page_count=3)
+        fits = SimpleNamespace(has_overflow=False, page_count=2)
+        self.services(layout=[overflow, fits, overflow, overflow, overflow, fits])
+        result, _ = self.run_workflow()
+        self.assertEqual(result, 0)
+        archive = self.archive()
+        for name in ("initial", "candidate"):
+            selection = json.loads((archive / f"{name}.json").read_text())
+            self.assertEqual(selection["roles"][2]["bullet_ids"], ["PM-01", "PC-01"])
+            self.assertEqual(selection["roles"][1]["bullet_ids"], ["ABA-BA-01", "ABA-BA-02"])
+        self.assertIn("Evaluated marketing campaigns using holdout groups.", self.pdf.read_text())
+        self.assertIn("Automated recurring brand reporting with PL/SQL.", self.pdf.read_text())
+        self.assertEqual(self.exports.call_count, 6)
 
     def test_overflowing_batch_trims_lowest_priority_additions_and_verifies_once(self):
         self.args.skip_feedback_revision = True

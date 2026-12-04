@@ -50,7 +50,10 @@ about 6–7 Data Scientist bullets; with it removed, about 9–11 when the addit
 strengthen the application. These are starting budgets; additional relevant reserves can be admitted
 when the rendered layout has room. There is no fixed eight-bullet Data Scientist ceiling.
 BA/BIE requires exactly two approved bullets, preserved through review, feedback, and page fitting.
-The shared PetSmart section allows at most four bullets; this is a limit, not a quota. Other bullet
+The shared PetSmart section requires two to four bullets, including at least one `PM-` Manager
+bullet and one `PC-` Customer Insights Analyst bullet. Selection, review, feedback, and page fitting
+must preserve both roles. Overflow removes another eligible bullet; it cannot empty PetSmart or
+remove either role's last supporting bullet. Other bullet
 counts depend on relevance and actual pagination. Approved text is never
 rewritten to meet a word target.
 
@@ -153,6 +156,11 @@ The optional Finbot block must start with `SELECTED PROJECTS`, contain a `Finbot
 and end immediately before `WORK EXPERIENCE`. Its heading, title, and all three existing bullets
 are kept together or removed together. Skills and other fixed template content are preserved.
 The source DOCX and bullet-library files are never modified.
+
+The template is loaded from `resume_template_path` in `config.json`, or the explicit
+`--template` / `--resume` override. The model's role classification does not choose or switch
+templates. Keeping Finbot does not change the template or the role classification. The loaded
+template path and its configuration source are recorded in diagnostics.
 
 ## Usage
 

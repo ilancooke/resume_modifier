@@ -51,6 +51,13 @@ class BulletLibraryTests(unittest.TestCase):
         with self.assertRaisesRegex(BulletLibraryError, "No approved"):
             load_bullet_library(self.library.root)
 
+    def test_petsmart_library_requires_both_subroles(self):
+        path = self.library.root / "Petsmart/PetSmart_Bullets.md"
+        for prefix, heading in (("PM", "Manager, Business Analytics"), ("PC", "Customer Insights Analyst")):
+            path.write_text(f"# PetSmart\n\n## {heading}\n- **{prefix}-01:** Approved accomplishment.\n")
+            with self.subTest(prefix=prefix), self.assertRaisesRegex(BulletLibraryError, "both roles"):
+                load_bullet_library(self.library.root)
+
 
 if __name__ == "__main__":
     unittest.main()

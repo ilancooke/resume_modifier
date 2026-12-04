@@ -8,7 +8,7 @@ from typing import Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from bullet_library import ROLE_IDS, BulletLibrary
+from bullet_library import PETSMART_SUBROLE_PREFIXES, ROLE_IDS, BulletLibrary
 from docx_editor import ResumeTemplate
 from openai_client import ResumeTailoringError, _create_client, _request_json
 from resume_models import EvidenceBullet, JobMetadata, ROLE_SPECS, TailoredResume, TailoredRole, count_words
@@ -83,11 +83,14 @@ distinct accomplishments. Avoid redundancy across groups and positions. Prioriti
 most relevant recent evidence and business impact rather than keyword matching.
 Give Amazon Data Scientist the most space; earlier roles preserve progression concisely. Select
 exactly two BA/BIE bullets in every selection and review, whether Finbot is kept or removed.
-Both BA/BIE bullets must remain selected after feedback and page fitting. PetSmart allows at most
-four bullets. When Finbot is kept, start around 6-7 DS and 2 PetSmart bullets. When removed, use the
-additional space for roughly 9-11 DS and 2 PetSmart bullets if those accomplishments strengthen the
-application. The DS and PetSmart starting counts are soft budgets, never quotas; use fewer when
-appropriate. Actual Word PDF pagination governs the limit while preserving the two BA/BIE bullets.
+Both BA/BIE bullets must remain selected after feedback and page fitting. PetSmart requires two to
+four bullets, including at least one PM- bullet for Manager, Business Analytics and at least one
+PC- bullet for Customer Insights Analyst. Preserve both PetSmart roles in selection, review,
+feedback, and page fitting. When Finbot is kept, start around 6-7 DS and 2 PetSmart bullets. When
+removed, use the additional space for roughly 9-11 DS and 2 PetSmart bullets if those accomplishments strengthen the
+application. The DS starting count is a soft budget; use fewer when appropriate. PetSmart must
+always retain at least two bullets covering both roles. Actual Word PDF pagination governs the
+limit while preserving the two BA/BIE bullets and both PetSmart roles.
 The DS and PetSmart starting counts are NOT ceilings. Also return up to ten ranked reserve_bullets: further
 nonredundant approved accomplishments that would strengthen this application if the rendered resume
 has space. Prioritize recent relevant work and coverage of important requirements. Each reserve has
@@ -221,6 +224,16 @@ def validate_selection(selection: Selection, *, library: BulletLibrary, plan: Lo
             raise ResumeTailoringError(f"Too many bullets for {role.role_id}.")
         if any(by_id[key].role_id != role.role_id for key in role.bullet_ids):
             raise ResumeTailoringError(f"Cross-role bullet selection in {role.role_id}.")
+        if role.role_id == "petsmart_analytics" and (
+            len(role.bullet_ids) < 2 or any(
+                not any(key.startswith(prefix) for key in role.bullet_ids)
+                for prefix in PETSMART_SUBROLE_PREFIXES
+            )
+        ):
+            raise ResumeTailoringError(
+                "Select at least two PetSmart bullets covering both roles: "
+                "at least one PM- (Manager) and one PC- (Customer Insights Analyst)."
+            )
         role_words[role.role_id] = sum(count_words(by_id[key].text) for key in role.bullet_ids)
     if not role_words[ROLE_IDS[0]] or any(role_words[r] > role_words[ROLE_IDS[0]] for r in ROLE_IDS[1:]):
         raise ResumeTailoringError("Amazon Data Scientist must receive the most experience space.")

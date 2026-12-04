@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROLE_IDS = ("amazon_data_scientist", "amazon_ba_bie", "petsmart_analytics")
+PETSMART_SUBROLE_PREFIXES = ("PM-", "PC-")
 # These headings describe experience spanning projects rather than individual projects.
 CROSS_PROJECT_GROUPS = {
     "MLOps and Operational Excellence",
@@ -91,7 +92,7 @@ def load_bullet_library(path: str | Path) -> BulletLibrary:
             if not match or not project:
                 raise BulletLibraryError(f"Malformed bullet or heading at {relative}:{line_number}")
             bullet_id, text = match.groups()
-            prefixes = {ROLE_IDS[0]: ("ADS-",), ROLE_IDS[1]: ("ABA-",), ROLE_IDS[2]: ("PM-", "PC-")}
+            prefixes = {ROLE_IDS[0]: ("ADS-",), ROLE_IDS[1]: ("ABA-",), ROLE_IDS[2]: PETSMART_SUBROLE_PREFIXES}
             if not bullet_id.startswith(prefixes[role_id]):
                 raise BulletLibraryError(f"Bullet ID {bullet_id} does not belong to {role_id}")
             if bullet_id in seen:
@@ -106,4 +107,7 @@ def load_bullet_library(path: str | Path) -> BulletLibrary:
     missing = set(ROLE_IDS) - {bullet.role_id for bullet in bullets}
     if missing:
         raise BulletLibraryError("Missing bullet libraries for role(s): " + ", ".join(sorted(missing)))
+    for prefix in PETSMART_SUBROLE_PREFIXES:
+        if not any(b.role_id == ROLE_IDS[2] and b.bullet_id.startswith(prefix) for b in bullets):
+            raise BulletLibraryError(f"PetSmart library must include approved bullets for both roles; missing {prefix} IDs.")
     return BulletLibrary(root, tuple(bullets))
